@@ -25,7 +25,7 @@ The metric is
 ds^2 = -f(r) dt^2 + dr^2/h(r) + r^2 dOmega_2^2
 ```
 
-with `f = 1 - (Lambda/3) r^2`, `h = f*D/N`, `N = 1 - (2*Lambda/3) r^2`, `D = 1 + k0*r^2`. In the configuration studied here (`k0 <= -(2/3)*Lambda`), the domain is `r in (r_N, r_C)`, bounded by a genuine curvature singularity at `r_N` and a standard cosmological horizon at `r_C`.
+with `f = 1 - (Lambda/3) r^2`, `h = f*D/N`, `N = 1 - (2*Lambda/3) r^2`, `D = 1 + k0*r^2`. In the configuration studied here (`k0 < k0* = -(2/3)*Lambda`; at `k0 = k0*` one has `h = f` and the metric is pure de Sitter), the domain is `r in (r_N, r_C)`, bounded by a genuine curvature singularity at `r_N` and a standard cosmological horizon at `r_C`.
 
 ---
 
@@ -113,6 +113,25 @@ For the paper, the search was made systematic: `|DeltaL|` is first computed on a
 
 `refine_mode` takes a rough candidate, converges it, and then repeats the calculation changing one numerical parameter at a time: `eps`, `u0`, the number of steps `N`, the matching point and the truncation order `M`. The largest change of Re and Im with respect to the reference value is reported as the uncertainty. A full refinement takes a few minutes.
 
+### Mode tracking in `k0`
+
+`track_modes.py` follows each mode continuously in `k0` (Fig. 3 of the paper). The modes are labeled by their `n` at `k0 = -5/3` and followed in both directions, toward `-10` and toward `-0.9`, using the frequencies at the previous values of `k0` as the starting point, without reordering them by `Im(omega)`. The step in `k0` is `0.05`, refined to `0.005` in `[-1.2, -0.9]` and to `1e-4` in `[-0.9864, -0.9824]`, around the exceptional point of `ell = 3`. When two close modes on the imaginary axis are lost together, they have coalesced: the two members of the pair are then searched separately, starting from small real parts of opposite sign. For `ell = 3` the script places the coalescence between `k0 = -0.98441277` and `k0 = -0.98441077`.
+
+### Pure de Sitter limit
+
+`ds_limit.py` contains the three problems compared in Sec. IV B of the paper.
+
+- Pure dS on `(r_N, r_C)` with a Dirichlet wall at `r_N = r_C/sqrt(2)`. With `z = H^2 r^2` and `H = sqrt(Lambda/3)`, the solution outgoing at `r_C` is a Gauss hypergeometric function, and the Dirichlet condition becomes `2F1(a, b; 1 - i*omega/H; 1/2) = 0`, with `a = (ell - i*omega/H)/2`, `b = (ell + 3 - i*omega/H)/2`. The roots are computed with `mpmath` and compared with the shooting method applied to the same problem, which reproduces them to at least ten digits. For `ell = 0` the root is `-i*sqrt(Lambda/6)`.
+- The quasinormal frequencies of pure dS, `-i*H*(ell + 2n')` and `-i*H*(ell + 3 + 2n')`.
+- The QdS spectrum followed from `k0 = -0.9` to `k0 = -0.66667`. Close to `k0*` the regular point `r_D = 1/sqrt(-k0)` approaches `r_N` and the coefficients of the equation change on the scale `r_N - r_D`, so the inner side is integrated in the variable `log(r - r_N)`, starting at a distance from `r_N` much smaller than `r_N - r_D` (`ShooterNC` in `qds_tools.py`).
+
+### Files
+
+- `qnm_shooting.py`: the shooting method for one configuration, with search and refinement tools. The modes in the tables of the paper are obtained with this script.
+- `qds_tools.py`: the same method, vectorised with `numpy` so that `DeltaL` is evaluated on many frequencies at once. The arithmetic is float64, with the same precision as `mp.mp.dps = 15` in `qnm_shooting.py`. It also contains the pure dS problem with a wall (`Shooter(..., dS=True)`) and the integration near `k0*` (`ShooterNC`).
+- `track_modes.py`: mode tracking in `k0` (Fig. 3).
+- `ds_limit.py`: pure de Sitter limit (Sec. IV B and its figure).
+
 ---
 
 ## Usage
@@ -123,6 +142,14 @@ pip install -r requirements.txt
 
 Edit the `CONFIGURATION` cell at the top of `qnm_shooting.py` to set `k0` and `ell` (the paper uses `ell = 0, 1, 2, 3`), then run the `SCAN` cell to locate a candidate and the `REFINE` cell to converge it with an uncertainty estimate. The file is organized in `# %%` cells (Spyder / VS Code style) so each step can be re-run independently without recomputing the setup.
 
+The other two scripts run from the command line:
+
+```bash
+python track_modes.py 3          # tracking for ell = 3 (or 0,1,2,3), writes tracking_l3.csv, about 15 min per ell
+python ds_limit.py               # dS with a wall: exact roots vs shooting, and the pure dS frequencies, a few seconds
+python ds_limit.py track         # also the QdS spectrum toward k0*, writes ds_limit_tracking.csv, about 30 min
+```
+
 ---
 
 ## Known limitations
@@ -131,11 +158,13 @@ Edit the `CONFIGURATION` cell at the top of `qnm_shooting.py` to set `k0` and `e
 - The Frobenius normalization `a_0 = 1` is singular at `omega = -i*n*kappa`, where the recursion denominator vanishes. Root-finding should not start exactly at these points.
 - Modes have been computed up to `|Im(omega)| = 6.1`. Much more damped modes would need a higher `M` or a different method, such as Leaver's continued fraction.
 - `mp.mp.dps = 15` is set inside the script, so changing the precision from outside has no effect.
+- Close to `k0* = -2/3` the inner series at `r_N` converges only for `r - r_N < r_N - r_D`, so `qnm_shooting.py` with a fixed `eps` is not reliable there: use `ShooterNC`.
 
 ---
 
 ## Changelog
 
+- **v2.1** (December 2026). Mode tracking in `k0` and location of the exceptional point for `ell = 3` (`track_modes.py`); pure de Sitter limit, with the exact solution of dS with a Dirichlet wall at `r_N` (`ds_limit.py`); vectorised version of the method (`qds_tools.py`). `qnm_shooting.py` and the numerical results of v2.0 are unchanged.
 - **v2.0** (November 2026). Boundary condition at `r_N` justified through the Friedrichs extension; spectrum extended to `ell = 0, 1`; systematic search of the complex plane documented. Numerical results for `ell = 2, 3` unchanged.
 - **v1.2** (October 2026). Series at `r_C` truncated at `M = 60` through the Frobenius recursion, integration started at finite `u0 = 0.1`, matching at the midpoint. The Aitken extrapolation is replaced by a direct check on the numerical parameters.
 - **v1.1** (October 2026). Corrected outgoing boundary condition at `r_C`: `s = -i*omega/(2*kappa)`.
